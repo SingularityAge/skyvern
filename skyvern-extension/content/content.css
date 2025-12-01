@@ -1,0 +1,78 @@
+/* Skyvern Agent Content Script Styles */
+
+/* Highlight style for elements being interacted with */
+[skyvern-highlight] {
+  outline: 3px solid #D97706 !important;
+  outline-offset: 2px !important;
+}
+
+/* Debug mode - show element IDs */
+[skyvern-debug] [skyvern_id]::after {
+  content: attr(skyvern_id);
+  position: absolute;
+  top: -20px;
+  left: 0;
+  background: #1a1a2e;
+  color: #D97706;
+  font-size: 10px;
+  padding: 2px 4px;
+  border-radius: 2px;
+  z-index: 10000;
+  font-family: monospace;
+}
+
+/* Action indicator overlay */
+.skyvern-action-indicator {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: linear-gradient(135deg, #1a1a2e 0%, #2d2d44 100%);
+  color: #fff;
+  padding: 12px 20px;
+  border-radius: 12px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px;
+  z-index: 2147483647;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(217, 119, 6, 0.3);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  animation: skyvern-slide-in 0.3s ease-out;
+}
+
+.skyvern-action-indicator .icon {
+  width: 24px;
+  height: 24px;
+  background: #D97706;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.skyvern-action-indicator .spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #fff;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: skyvern-spin 1s linear infinite;
+}
+
+@keyframes skyvern-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes skyvern-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

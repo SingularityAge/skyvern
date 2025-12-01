@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Skyvern Agent Settings</title>
+  <style>
+    :root {
+      --bg-primary: #FAF9F7;
+      --bg-secondary: #F5F4F0;
+      --bg-input: #FFFFFF;
+      --text-primary: #1A1915;
+      --text-secondary: #5C5B57;
+      --text-tertiary: #8C8B88;
+      --accent-primary: #D97706;
+      --accent-secondary: #B45309;
+      --accent-light: #FEF3C7;
+      --border-light: #E8E6E0;
+      --border-medium: #D4D2CC;
+      --success: #059669;
+      --error: #DC2626;
+      --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      line-height: 1.6;
+      padding: 40px 20px;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 480px;
+      margin: 0 auto;
+    }
+
+    .header {
+      text-align: center;
+      margin-bottom: 40px;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+
+    .logo-icon {
+      width: 40px;
+      height: 40px;
+      color: var(--accent-primary);
+    }
+
+    .logo-text {
+      font-size: 28px;
+      font-weight: 600;
+      color: var(--text-primary);
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      color: var(--text-secondary);
+      font-size: 14px;
+    }
+
+    .card {
+      background: var(--bg-input);
+      border: 1px solid var(--border-light);
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 16px;
+      color: var(--text-primary);
+    }
+
+    .form-group {
+      margin-bottom: 20px;
+    }
+
+    .form-group:last-child {
+      margin-bottom: 0;
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-primary);
+      margin-bottom: 8px;
+    }
+
+    input[type="password"],
+    input[type="text"] {
+      width: 100%;
+      padding: 12px 16px;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      color: var(--text-primary);
+      background: var(--bg-primary);
+      border: 1px solid var(--border-medium);
+      border-radius: 10px;
+      outline: none;
+      transition: all 0.15s ease;
+    }
+
+    input:focus {
+      border-color: var(--accent-primary);
+      box-shadow: 0 0 0 3px var(--accent-light);
+    }
+
+    input::placeholder {
+      color: var(--text-tertiary);
+    }
+
+    .hint {
+      font-size: 12px;
+      color: var(--text-tertiary);
+      margin-top: 8px;
+    }
+
+    .hint a {
+      color: var(--accent-primary);
+      text-decoration: none;
+    }
+
+    .hint a:hover {
+      text-decoration: underline;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 24px;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 500;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      border: none;
+      width: 100%;
+    }
+
+    .btn-primary {
+      background: var(--accent-primary);
+      color: white;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-secondary);
+    }
+
+    .btn-primary:disabled {
+      background: var(--border-medium);
+      cursor: not-allowed;
+    }
+
+    .status {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px;
+      border-radius: 10px;
+      font-size: 14px;
+      margin-top: 16px;
+    }
+
+    .status.success {
+      display: flex;
+      background: #ECFDF5;
+      color: var(--success);
+    }
+
+    .status.error {
+      display: flex;
+      background: #FEF2F2;
+      color: var(--error);
+    }
+
+    .status svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .info-box {
+      background: var(--accent-light);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+
+    .info-box h4 {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent-secondary);
+      margin-bottom: 8px;
+    }
+
+    .info-box p {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin: 0;
+    }
+
+    .info-box ul {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin: 8px 0 0 0;
+      padding-left: 20px;
+    }
+
+    .info-box li {
+      margin-bottom: 4px;
+    }
+
+    .footer {
+      text-align: center;
+      margin-top: 32px;
+      color: var(--text-tertiary);
+      font-size: 12px;
+    }
+
+    .footer a {
+      color: var(--accent-primary);
+      text-decoration: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="logo">
+        <svg class="logo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+          <path d="M2 17l10 5 10-5"/>
+          <path d="M2 12l10 5 10-5"/>
+        </svg>
+        <span class="logo-text">Skyvern</span>
+      </div>
+      <p class="subtitle">AI Browser Automation Agent</p>
+    </div>
+
+    <div class="card">
+      <h3 class="card-title">API Configuration</h3>
+
+      <div class="info-box">
+        <h4>About OpenRouter</h4>
+        <p>OpenRouter provides access to multiple AI models through a single API. The <code>openrouter/auto</code> model automatically selects the best model for each task.</p>
+      </div>
+
+      <div class="form-group">
+        <label for="apiKey">OpenRouter API Key</label>
+        <input
+          type="password"
+          id="apiKey"
+          placeholder="sk-or-v1-..."
+          autocomplete="off"
+        >
+        <p class="hint">
+          Get your API key from <a href="https://openrouter.ai/keys" target="_blank">openrouter.ai/keys</a>
+        </p>
+      </div>
+
+      <button class="btn btn-primary" id="saveBtn">Save Settings</button>
+
+      <div class="status" id="status">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M20 6L9 17l-5-5"/>
+        </svg>
+        <span id="statusText">Settings saved!</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 class="card-title">How It Works</h3>
+      <div class="info-box" style="margin-bottom: 0;">
+        <ul style="margin-top: 0;">
+          <li>Click the extension icon to open the side panel</li>
+          <li>Describe what you want to do on the current page</li>
+          <li>The AI analyzes the page and executes actions</li>
+          <li>Watch as it fills forms, clicks buttons, and navigates</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer">
+      <p>Powered by <a href="https://openrouter.ai" target="_blank">OpenRouter</a> &bull; Built with Skyvern</p>
+    </div>
+  </div>
+
+  <script>
+    const apiKeyInput = document.getElementById('apiKey');
+    const saveBtn = document.getElementById('saveBtn');
+    const status = document.getElementById('status');
+    const statusText = document.getElementById('statusText');
+
+    // Load saved API key
+    chrome.storage.sync.get(['openrouter_api_key'], (result) => {
+      if (result.openrouter_api_key) {
+        apiKeyInput.value = result.openrouter_api_key;
+      }
+    });
+
+    // Save API key
+    saveBtn.addEventListener('click', async () => {
+      const apiKey = apiKeyInput.value.trim();
+
+      if (!apiKey) {
+        showStatus('error', 'Please enter an API key');
+        return;
+      }
+
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving...';
+
+      try {
+        await chrome.storage.sync.set({ openrouter_api_key: apiKey });
+        showStatus('success', 'Settings saved!');
+      } catch (error) {
+        showStatus('error', 'Failed to save: ' + error.message);
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save Settings';
+      }
+    });
+
+    function showStatus(type, message) {
+      status.className = 'status ' + type;
+      statusText.textContent = message;
+
+      // Update icon
+      const svg = status.querySelector('svg');
+      if (type === 'success') {
+        svg.innerHTML = '<path d="M20 6L9 17l-5-5"/>';
+      } else {
+        svg.innerHTML = '<circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/>';
+      }
+
+      // Hide after 3 seconds
+      setTimeout(() => {
+        status.className = 'status';
+      }, 3000);
+    }
+
+    // Handle Enter key
+    apiKeyInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        saveBtn.click();
+      }
+    });
+  </script>
+</body>
+</html>
