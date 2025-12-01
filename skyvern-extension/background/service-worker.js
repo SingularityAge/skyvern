@@ -3,9 +3,6 @@
  * Coordinates between UI, content scripts, and OpenRouter API
  */
 
-// Import libraries (note: service workers use importScripts for non-module scripts)
-// For module support, we'll inline the necessary code
-
 const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
 
 // Task-specific parameter presets
@@ -17,6 +14,20 @@ const TASK_PRESETS = {
   default: { temperature: 0.2, top_p: 0.9, max_tokens: 4096 }
 };
 
+// Restricted URL patterns where content scripts cannot run
+const RESTRICTED_URL_PATTERNS = [
+  /^chrome:\/\//,
+  /^chrome-extension:\/\//,
+  /^about:/,
+  /^edge:\/\//,
+  /^brave:\/\//,
+  /^opera:\/\//,
+  /^vivaldi:\/\//,
+  /^file:\/\//,
+  /^view-source:/,
+  /^devtools:/
+];
+
 // State management
 let agentState = {
   isRunning: false,
@@ -27,6 +38,12 @@ let agentState = {
   apiKey: null,
   conversationHistory: []
 };
+
+// Check if URL is restricted
+function isRestrictedUrl(url) {
+  if (!url) return true;
+  return RESTRICTED_URL_PATTERNS.some(pattern => pattern.test(url));
+}
 
 // Initialize on install
 chrome.runtime.onInstalled.addListener(async () => {
@@ -57,6 +74,56 @@ chrome.storage.onChanged.addListener((changes, namespace) => {
   }
 });
 
+// Inject content script and wait for it to be ready
+async function ensureContentScript(tabId, maxRetries = 3) {
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      // Try to ping existing content script
+      const response = await chrome.tabs.sendMessage(tabId, { type: 'PING' });
+      if (response && response.pong) {
+        return true;
+      }
+    } catch (e) {
+      // Content script not ready, try to inject
+      console.log(`Content script not ready, attempt ${attempt + 1}/${maxRetries}`);
+    }
+
+    // Inject content script
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        files: ['content/content.js']
+      });
+
+      // Also inject CSS
+      await chrome.scripting.insertCSS({
+        target: { tabId },
+        files: ['content/content.css']
+      });
+    } catch (e) {
+      console.error('Failed to inject content script:', e);
+      if (e.message.includes('Cannot access')) {
+        throw new Error('Cannot access this page. Try navigating to a regular website first.');
+      }
+    }
+
+    // Wait for script to initialize
+    await new Promise(resolve => setTimeout(resolve, 500));
+
+    // Try ping again
+    try {
+      const response = await chrome.tabs.sendMessage(tabId, { type: 'PING' });
+      if (response && response.pong) {
+        return true;
+      }
+    } catch (e) {
+      // Continue to next attempt
+    }
+  }
+
+  throw new Error('Failed to establish connection with page. Please refresh and try again.');
+}
+
 // Build system prompt
 function buildSystemPrompt() {
   return `You are Skyvern, an AI browser automation agent. You help users navigate websites and complete tasks by analyzing the current page state and deciding on actions to take.
@@ -67,7 +134,7 @@ You can perform these actions on web pages:
 - INPUT_TEXT: Type text into an input field (requires element_id and text)
 - SELECT_OPTION: Select an option from a dropdown (requires element_id and option)
 - SCROLL: Scroll the page (requires direction: up/down/left/right, and optionally amount)
-- GOTO_URL: Navigate to a URL (requires url)
+- GOTO_URL: Navigate to a URL (requires url) - USE THIS FIRST if user wants to go to a website
 - WAIT: Wait for page changes (optional seconds, default 2)
 - EXTRACT: Extract data from the page (requires extraction_goal)
 - COMPLETE: Mark the task as complete (include any extracted data in "data" field)
@@ -90,15 +157,16 @@ Always respond with valid JSON in this exact format:
   "confidence": 0.95
 }
 
-GUIDELINES:
-1. Always analyze the DOM elements carefully before deciding on an action
-2. Look for error messages, validation states, and visual cues in element text/attributes
-3. Fill forms in a logical order (top to bottom, left to right)
-4. Wait after actions that trigger page changes (navigation, form submissions)
-5. Use COMPLETE when the user's goal is achieved
-6. Use TERMINATE only when it's truly impossible to proceed
-7. Provide clear reasoning in the "thinking" field
-8. Be precise with element_id - use the exact skyvern_id from the DOM
+IMPORTANT GUIDELINES:
+1. If the user asks to "go to" a website, use GOTO_URL with the full URL (add https:// if needed)
+2. For sites like x.com, twitter.com, google.com - always use GOTO_URL first
+3. Always analyze the DOM elements carefully before deciding on an action
+4. Look for error messages, validation states, and visual cues in element text/attributes
+5. Fill forms in a logical order (top to bottom, left to right)
+6. Wait after actions that trigger page changes (navigation, form submissions)
+7. Use COMPLETE when the user's goal is achieved
+8. Use TERMINATE only when it's truly impossible to proceed
+9. Be precise with element_id - use the exact skyvern_id from the DOM
 
 ELEMENT IDs:
 Elements in the DOM are marked with skyvern_id attributes like "elem_1", "elem_2", etc.
@@ -154,6 +222,7 @@ function buildUserPrompt(pageState, userGoal, actionHistory) {
     actionHistory.slice(-10).forEach((action, i) => {
       prompt += `${i + 1}. ${action.type}`;
       if (action.element_id) prompt += ` on ${action.element_id}`;
+      if (action.url) prompt += ` to ${action.url}`;
       if (action.result) prompt += ` -> ${action.result}`;
       prompt += '\n';
     });
@@ -164,8 +233,12 @@ function buildUserPrompt(pageState, userGoal, actionHistory) {
   prompt += `URL: ${pageState.url}\n`;
   prompt += `Title: ${pageState.title}\n\n`;
 
-  prompt += `INTERACTIVE ELEMENTS (format: [skyvern_id] tag: text/attributes):\n`;
-  prompt += pageState.elements || 'No interactive elements found';
+  if (pageState.elements && pageState.elements.trim()) {
+    prompt += `INTERACTIVE ELEMENTS (format: [skyvern_id] tag: text/attributes):\n`;
+    prompt += pageState.elements;
+  } else {
+    prompt += `NOTE: No interactive elements found on this page. If user wants to navigate somewhere, use GOTO_URL.`;
+  }
 
   prompt += `\n\nBased on the current page state and task, determine the next action to take. Respond with JSON only.`;
 
@@ -197,8 +270,32 @@ async function analyzeAndAct(pageState, userGoal) {
 
 // Execute a single step
 async function executeStep(tabId, goal) {
-  // Get page state from content script
-  const pageState = await chrome.tabs.sendMessage(tabId, { type: 'GET_PAGE_STATE' });
+  // Get current tab info
+  const tab = await chrome.tabs.get(tabId);
+
+  let pageState;
+
+  // Check if we're on a restricted URL
+  if (isRestrictedUrl(tab.url)) {
+    // Create a minimal page state for restricted pages
+    pageState = {
+      url: tab.url || 'unknown',
+      title: tab.title || 'Restricted Page',
+      elements: ''
+    };
+
+    broadcastToSidePanel({
+      type: 'STATUS_UPDATE',
+      status: 'info',
+      message: 'On restricted page, will navigate to target...'
+    });
+  } else {
+    // Ensure content script is ready
+    await ensureContentScript(tabId);
+
+    // Get page state from content script
+    pageState = await chrome.tabs.sendMessage(tabId, { type: 'GET_PAGE_STATE' });
+  }
 
   // Send thinking status
   broadcastToSidePanel({
@@ -227,7 +324,7 @@ async function executeStep(tabId, goal) {
     return { done: true, success: false, reason: response.action.reason };
   }
 
-  // Execute action via content script
+  // Execute action
   broadcastToSidePanel({
     type: 'STATUS_UPDATE',
     status: 'executing',
@@ -238,32 +335,57 @@ async function executeStep(tabId, goal) {
 
   if (response.action.type === 'GOTO_URL') {
     // Handle navigation in background
-    await chrome.tabs.update(tabId, { url: response.action.url });
-    // Wait for page load
-    await new Promise(resolve => {
-      const listener = (updatedTabId, changeInfo) => {
-        if (updatedTabId === tabId && changeInfo.status === 'complete') {
+    let url = response.action.url;
+
+    // Add https:// if missing
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      url = 'https://' + url;
+    }
+
+    try {
+      await chrome.tabs.update(tabId, { url: url });
+
+      // Wait for page load
+      await new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => {
           chrome.tabs.onUpdated.removeListener(listener);
-          resolve();
-        }
-      };
-      chrome.tabs.onUpdated.addListener(listener);
-    });
-    // Re-inject content script
-    await chrome.scripting.executeScript({
-      target: { tabId },
-      files: ['content/content.js']
-    });
-    result = { success: true };
+          resolve(); // Resolve anyway after timeout
+        }, 30000);
+
+        const listener = (updatedTabId, changeInfo) => {
+          if (updatedTabId === tabId && changeInfo.status === 'complete') {
+            clearTimeout(timeout);
+            chrome.tabs.onUpdated.removeListener(listener);
+            resolve();
+          }
+        };
+        chrome.tabs.onUpdated.addListener(listener);
+      });
+
+      // Wait a bit more for page to stabilize
+      await new Promise(resolve => setTimeout(resolve, 1000));
+
+      // Ensure content script is ready on new page
+      await ensureContentScript(tabId);
+
+      result = { success: true };
+    } catch (e) {
+      result = { success: false, error: e.message };
+    }
   } else if (response.action.type === 'WAIT') {
     await new Promise(resolve => setTimeout(resolve, (response.action.seconds || 2) * 1000));
     result = { success: true };
   } else {
     // Execute via content script
-    result = await chrome.tabs.sendMessage(tabId, {
-      type: 'EXECUTE_ACTION',
-      action: response.action
-    });
+    try {
+      await ensureContentScript(tabId);
+      result = await chrome.tabs.sendMessage(tabId, {
+        type: 'EXECUTE_ACTION',
+        action: response.action
+      });
+    } catch (e) {
+      result = { success: false, error: e.message };
+    }
   }
 
   // Record action in history
@@ -318,6 +440,7 @@ async function runAgent(tabId, goal) {
     }
 
     if (agentState.stepCount >= agentState.maxSteps) {
+      agentState.isRunning = false;
       broadcastToSidePanel({
         type: 'AGENT_COMPLETED',
         success: false,
@@ -356,21 +479,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       switch (message.type) {
         case 'START_AGENT': {
           const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-          if (tab) {
-            // Ensure content script is injected
-            try {
-              await chrome.scripting.executeScript({
-                target: { tabId: tab.id },
-                files: ['content/content.js']
-              });
-            } catch (e) {
-              // Script might already be injected
-            }
-            runAgent(tab.id, message.goal);
-            sendResponse({ success: true });
-          } else {
-            sendResponse({ success: false, error: 'No active tab' });
+          if (!tab) {
+            sendResponse({ success: false, error: 'No active tab found' });
+            return;
           }
+
+          // Start the agent (it will handle restricted URLs gracefully)
+          runAgent(tab.id, message.goal);
+          sendResponse({ success: true });
           break;
         }
 
@@ -413,6 +529,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   })();
 
   return true; // Keep channel open for async response
+});
+
+// Load API key on startup
+chrome.storage.sync.get(['openrouter_api_key']).then(result => {
+  if (result.openrouter_api_key) {
+    agentState.apiKey = result.openrouter_api_key;
+  }
 });
 
 console.log('Skyvern Agent service worker loaded');
